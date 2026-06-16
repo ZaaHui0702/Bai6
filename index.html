@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bài 6 - Quản lý Người dùng (CRUD 30 Users)</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        h2 { text-align: center; color: #1a1a1a; margin-bottom: 25px; text-transform: uppercase; letter-spacing: 1px; }
+        .form-group { display: flex; gap: 15px; margin-bottom: 25px; background: #f8f9fa; padding: 15px; border-radius: 6px; border: 1px solid #e9ecef; }
+        input[type="text"] { flex: 1; padding: 12px; border: 1px solid #ced4da; border-radius: 6px; font-size: 15px; }
+        button { padding: 12px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 15px; transition: all 0.2s; }
+        .btn-add { background-color: #28a745; color: white; }
+        .btn-add:hover { background-color: #218838; }
+        .btn-update { background-color: #ffc107; color: black; display: none; }
+        .btn-update:hover { background-color: #e0a800; }
+        .btn-cancel { background-color: #6c757d; color: white; display: none; }
+        .btn-cancel:hover { background-color: #5a6268; }
+        .table-responsive { overflow-x: auto; margin-top: 10px; }
+        table { width: 100%; border-collapse: collapse; background: white; }
+        th, td { padding: 14px; text-align: left; border-bottom: 1px solid #dee2e6; font-size: 15px; }
+        th { background-color: #007bff; color: white; font-weight: 600; }
+        tr:hover { background-color: #f1f3f5; }
+        .actions { display: flex; gap: 8px; }
+        .actions button { padding: 6px 12px; font-size: 13px; border-radius: 4px; }
+        .btn-edit { background-color: #17a2b8; color: white; }
+        .btn-edit:hover { background-color: #138496; }
+        .btn-delete { background-color: #dc3545; color: white; }
+        .btn-delete:hover { background-color: #bd2130; }
+        .loading { text-align: center; font-size: 18px; color: #666; padding: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Hệ Thống Quản Lý Người Dùng (CRUD API)</h2>
+    
+    <div class="form-group">
+        <input type="hidden" id="user-id">
+        <input type="text" id="user-name" placeholder="Nhập họ và tên người dùng...">
+        <input type="text" id="user-email" placeholder="Nhập địa chỉ email...">
+        <button class="btn-add" id="btn-add" onclick="createUser()">Thêm Mới</button>
+        <button class="btn-update" id="btn-update" onclick="saveUpdateUser()">Cập Nhật</button>
+        <button class="btn-cancel" id="btn-cancel" onclick="resetForm()">Hủy</button>
+    </div>
+
+    <div class="table-responsive">
+        <div id="loading-text" class="loading">Đang tải dữ liệu 30 người dùng từ API...</div>
+        <table id="user-table" style="display: none;">
+            <thead>
+                <tr>
+                    <th style="width: 8%;">ID</th>
+                    <th style="width: 32%;">Họ và Tên</th>
+                    <th style="width: 40%;">Email</th>
+                    <th style="width: 20%;">Thao Tác</th>
+                </tr>
+            </thead>
+            <tbody id="user-list">
+                </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    const API_URL = 'https://dummyjson.com/users';
+    let localUsers = []; // Mảng lưu trữ cục bộ để xử lý giao diện mượt mà
+
+    // 1. READ: Gọi API lấy đầy đủ 30 người dùng khi vừa load trang
+    async function fetchUsers() {
+        try {
+            // Thêm tham số ?limit=30 để lấy chuẩn xác 30 người dùng theo yêu cầu bài học
+            const response = await fetch(`${API_URL}?limit=30`); 
+            const data = await response.json();
+            
+            // Xử lý chuẩn hóa gộp firstName và lastName lại cho đẹp
+            localUsers = data.users.map(u => ({
+                id: u.id,
+                name: `${u.firstName} ${u.lastName}`,
+                email: u.email
+            }));
+            
+            // Ẩn chữ đang tải, hiện bảng dữ liệu lên
+            document.getElementById('loading-text').style.display = 'none';
+            document.getElementById('user-table').style.display = 'table';
+            
+            renderUsers();
+        } catch (error) {
+            document.getElementById('loading-text').innerText = "Lỗi tải dữ liệu từ API!";
+            console.error("Lỗi lấy dữ liệu:", error);
+        }
+    }
+
+    // Hàm xuất dữ liệu từ mảng ra bảng HTML
+    function renderUsers() {
+        const tbody = document.getElementById('user-list');
+        tbody.innerHTML = '';
+        
+        localUsers.forEach(user => {
+            tbody.innerHTML += `
+                <tr>
+                    <td><strong>#${user.id}</strong></td>
+                    <td>${user.name}</td>
+                    <td>${user.email}</td>
+                    <td class="actions">
+                        <button class="btn-edit" onclick="editUser(${user.id}, '${user.name}', '${user.email}')">Sửa</button>
+                        <button class="btn-delete" onclick="deleteUser(${user.id})">Xóa</button>
+                    </td>
+                </tr>
+            `;
+        });
+    }
+
+    // 2. CREATE: Gửi dữ liệu tạo người dùng mới lên hệ thống (POST)
+    async function createUser() {
+        const nameInput = document.getElementById('user-name').value.trim();
+        const emailInput = document.getElementById('user-email').value.trim();
+        
+        if (!nameInput || !emailInput) { 
+            alert("Vui lòng điền đầy đủ Họ tên và Email thành viên!"); 
+            return; 
+        }
+
+        try {
+            const response = await fetch(`${API_URL}/add`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ firstName: nameInput, lastName: '', email: emailInput })
+            });
+            const newData = await response.json();
+            
+            // Do Fake API không ghi đè trực tiếp lên Database thật, ta push dữ liệu mới vào mảng cục bộ
+            const newUser = {
+                id: localUsers.length + 1, // Tự động tăng ID tiếp theo
+                name: nameInput,
+                email: emailInput
+            };
+            
+            localUsers.unshift(newUser); // Đưa thành viên mới lên đầu danh sách
+            renderUsers();
+            
+            // Xóa trắng ô nhập dữ liệu
+            document.getElementById('user-name').value = '';
+            document.getElementById('user-email').value = '';
+            alert("Thêm người dùng mới thành công!");
+        } catch (error) {
+            console.error("Lỗi thêm người dùng:", error);
+        }
+    }
+
+    // 3. Đưa dữ liệu thành viên được chọn lên Form để sẵn sàng UPDATE
+    function editUser(id, name, email) {
+        document.getElementById('user-id').value = id;
+        document.getElementById('user-name').value = name;
+        document.getElementById('user-email').value = email;
+        
+        // Hoán đổi hiển thị các nút thao tác trên Form
+        document.getElementById('btn-add').style.display = 'none';
+        document.getElementById('btn-update').style.display = 'inline-block';
+        document.getElementById('btn-cancel').style.display = 'inline-block';
+    }
+
+    // Thực hiện lưu dữ liệu đã sửa đổi (PUT)
+    async function saveUpdateUser() {
+        const id = document.getElementById('user-id').value;
+        const nameInput = document.getElementById('user-name').value.trim();
+        const emailInput = document.getElementById('user-email').value.trim();
+        
+        try {
+            const response = await fetch(`${API_URL}/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ firstName: nameInput, email: emailInput })
+            });
+            await response.json();
+
+            // Tìm kiếm phần tử trong mảng local và cập nhật nội dung mới
+            const index = localUsers.findIndex(u => u.id == id);
+            if(index !== -1) {
+                localUsers[index].name = nameInput;
+                localUsers[index].email = emailInput;
+            }
+            
+            renderUsers();
+            resetForm();
+            alert("Cập nhật thông tin thành công!");
+        } catch (error) {
+            console.error("Lỗi cập nhật người dùng:", error);
+        }
+    }
+
+    // 4. DELETE: Thực hiện xóa bỏ người dùng ra khỏi hệ thống (DELETE)
+    async function deleteUser(id) {
+        if(!confirm(`Bạn có chắc chắn muốn xóa thành viên mang mã số #${id} không?`)) return;
+
+        try {
+            const response = await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
+            const deletedData = await response.json();
+
+            if(deletedData.isDeleted) {
+                // Lọc bỏ user ra khỏi mảng cục bộ để cập nhật trực tiếp lên màn hình
+                localUsers = localUsers.filter(u => u.id !== id);
+                renderUsers();
+                alert("Đã xóa người dùng thành công!");
+            }
+        } catch (error) {
+            console.error("Lỗi xóa dữ liệu:", error);
+        }
+    }
+
+    // Hàm đặt lại trạng thái form ban đầu
+    function resetForm() {
+        document.getElementById('user-id').value = '';
+        document.getElementById('user-name').value = '';
+        document.getElementById('user-email').value = '';
+        document.getElementById('btn-add').style.display = 'inline-block';
+        document.getElementById('btn-update').style.display = 'none';
+        document.getElementById('btn-cancel').style.display = 'none';
+    }
+
+    // Tự động kích hoạt tải danh sách 30 người dùng ngay khi khởi tạo trang web
+    window.onload = fetchUsers;
+</script>
+
+</body>
+</html>
